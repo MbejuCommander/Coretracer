@@ -127,17 +127,36 @@ public final class QueueExcel {
                         || !(csvInputs.contains(item) || name.equals("transcript.log")
                         || name.equals("session.json") || name.equals("sesion.json")
                         || name.equals("summary.txt") || name.equals("resumen.txt")
-                        || name.matches("\\.recovery-page-[0-9]+\\.json(?:\\.tmp)?")))
+                        || name.matches("\\.recovery-(?:page-[0-9]+|prefix(?:-[a-f0-9-]{36}-[0-9]+)?)\\.json(?:\\.tmp)?")
+                        || generatedErrorReport(item)))
                     throw new IOException("Unexpected file in Excel source directory: " + item);
             }
         }
         for (Path source : sources) {
+            try (var files = Files.newDirectoryStream(source, "error-report-*.txt")) {
+                for (Path report : files) if (generatedErrorReport(report)) {
+                    Path reports = exports.getParent().resolve("reports");
+                    Files.createDirectories(reports);
+                    String content = Files.readString(report, StandardCharsets.UTF_8);
+                    if (!content.contains("\nSource export: "))
+                        Files.writeString(report, "\nSource export: exports/" + source.getFileName() + "\n",
+                                StandardCharsets.UTF_8, StandardOpenOption.APPEND);
+                    Files.move(report, reports.resolve(report.getFileName()));
+                }
+            }
             try (var files = Files.newDirectoryStream(source)) {
                 for (Path item : files) Files.delete(item);
             }
             Files.delete(source);
         }
         Files.delete(manifest);
+    }
+    private static boolean generatedErrorReport(Path item) throws IOException {
+        if (!item.getFileName().toString().matches("error-report-[0-9]{8}-[0-9]{6}-[0-9]{3}-[a-f0-9]{8}\\.txt"))
+            return false;
+        try (var reader = Files.newBufferedReader(item, StandardCharsets.UTF_8)) {
+            return "CORETRACE ERROR REPORT".equals(reader.readLine());
+        }
     }
     private Path checkedCsv(String relative) throws IOException {
         Path path = exports.resolve(relative).normalize();

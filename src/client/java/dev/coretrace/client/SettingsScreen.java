@@ -8,7 +8,7 @@ import net.minecraft.network.chat.Component;
 
 final class SettingsScreen extends BaseScreen {
     private final String[] values;
-    private final EditBox[] fields = new EditBox[9];
+    private final EditBox[] fields = new EditBox[10];
     private int tab;
     private final dev.coretrace.core.Config target;
     private final Runnable persist;
@@ -22,7 +22,7 @@ final class SettingsScreen extends BaseScreen {
         this.target = target; this.mode = mode; this.persist = persist; this.tab = mode == 1 ? 1 : 0;
         target.normalize();
         var c = target;
-        values = new String[]{"" + c.delayMs, "" + c.timeoutMs, "" + c.settleMs, "" + c.maxPages, "" + c.csvPagesPerFile, c.csvFileName, "" + c.autoResumeDelayMs, "" + c.smartStablePages, "" + c.smartShiftRetries};
+        values = new String[]{"" + c.delayMs, "" + c.timeoutMs, "" + c.settleMs, "" + c.maxPages, "" + c.csvPagesPerFile, c.csvFileName, "" + c.autoResumeDelayMs, "" + c.smartStablePages, "" + c.smartShiftRetries, "" + c.recoverySearchPages};
     }
     private void rememberFields() {
         for (int i = 0; i < fields.length; i++) if (fields[i] != null) values[i] = fields[i].getValue();
@@ -120,15 +120,33 @@ final class SettingsScreen extends BaseScreen {
             if (mode == 0) button(tr("recovery.cross_server", yes(c.resumeAcrossServers)), left, 135, panelWidth,
                     () -> { c.resumeAcrossServers = !c.resumeAcrossServers; persist.run(); rebuildWidgets(); })
                     .setTooltip(Tooltip.create(Component.literal(tr("recovery.cross_server_hint"))));
-            if (mode == 0) button(tr("reconnect.title"), left, 158, half, () -> minecraft.gui.setScreen(new ReconnectSettingsScreen(this)));
-            if (mode == 0) button(tr("recovery.discard"), left + half + 6, 158, panelWidth - half - 6, () -> { mod.discardRecovery(); rebuildWidgets(); })
+            if (mode == 0) button(tr("reconnect.title"), left, 158, third, () -> minecraft.gui.setScreen(new ReconnectSettingsScreen(this)));
+            if (mode == 0) button(tr("recovery.discard"), left + third + 6, 158, third, () -> { mod.discardRecovery(); rebuildWidgets(); })
                     .active = mod.hasRecovery() && !mod.active() && !mod.queueActive();
+            if (mode == 0) button(tr("reports.auto_delete", yes(mod.config().autoDeleteReports)),
+                    left + 2 * (third + 6), 158, panelWidth - 2 * (third + 6),
+                    () -> { rememberFields(); minecraft.gui.setScreen(new ReportRetentionScreen(this)); })
+                    .setTooltip(Tooltip.create(Component.literal(tr("reports.auto_delete_hint"))));
+            if (mode != 0) values[9] = "" + mod.config().recoverySearchPages;
+            fields[9] = field(tr("recovery.search_pages"), values[9], left, 194, panelWidth, 4);
+            fields[9].setEditable(mode == 0);
+            fields[9].setHint(Component.literal("100"));
+            fields[9].setTooltip(Tooltip.create(Component.literal(tr("recovery.search_pages_hint"))));
+            if (height < 288) for (var child : children())
+                if (child instanceof net.minecraft.client.gui.components.AbstractWidget widget && widget.getY() >= 61) {
+                    widget.setY(recoveryY(widget.getY())); widget.setHeight(16);
+                }
         } else {
             soundButton(false, 92); soundButton(true, 142);
             button(tr("ui.sounds.stop"), left, 174, panelWidth, mod::stopPreview);
         }
         button(tr("ui.save_back"), left, height - 28, half, () -> { if (save()) onClose(); });
         button(tr("common.back"), left + half + 6, height - 28, panelWidth - half - 6, this::onClose);
+    }
+    private int recoveryY(int y) {
+        if (height >= 288) return y;
+        return switch (y) { case 67 -> 63; case 101 -> 89; case 113 -> 99;
+            case 135 -> 117; case 158 -> 135; case 182 -> 159; case 194 -> 169; default -> y; };
     }
     private int captureHeight() { return height < 288 ? 16 : 20; }
     private int captureY(int original) {
@@ -176,6 +194,13 @@ final class SettingsScreen extends BaseScreen {
             } catch (IllegalArgumentException e) {
                 error = "recovery.invalid_retries"; tab = 3; rebuildWidgets(); return false;
             }
+            int searchPages;
+            try {
+                searchPages = values[9].isBlank() ? 100 : Integer.parseInt(values[9].strip());
+                if (searchPages < 1 || searchPages > 5000) throw new IllegalArgumentException();
+            } catch (IllegalArgumentException e) {
+                error = "recovery.invalid_search_pages"; tab = 3; rebuildWidgets(); return false;
+            }
             int d = Integer.parseInt(values[0]), t = Integer.parseInt(values[1]);
             int s = Integer.parseInt(values[2]), m = Integer.parseInt(values[3]), cp = Integer.parseInt(values[4]);
             if (d < 750 || d > 30000) return invalidCapture("ui.settings.delay_invalid");
@@ -185,7 +210,7 @@ final class SettingsScreen extends BaseScreen {
                 throw new IllegalArgumentException();
             var c = target;
             c.delayMs = d; c.timeoutMs = t; c.settleMs = s; c.maxPages = m; c.csvPagesPerFile = cp;
-            c.csvFileName = csvName; c.autoResumeDelayMs = resumeDelay; c.smartStablePages = stablePages; c.smartShiftRetries = smartRetries;
+            c.csvFileName = csvName; c.autoResumeDelayMs = resumeDelay; c.smartStablePages = stablePages; c.smartShiftRetries = smartRetries; c.recoverySearchPages = searchPages;
             persist.run(); return true;
         } catch (IllegalArgumentException e) { error = "ui.settings.invalid"; return false; }
     }
@@ -206,9 +231,10 @@ final class SettingsScreen extends BaseScreen {
                 label(g, tr("ui.settings.csv_name_preview", filename), left, 185, panelWidth, 0xFF8DA9BA);
             } catch (IllegalArgumentException ignored) { /* Keep editing incomplete values. */ }
         } else if (tab == 3) {
-            label(g, tr("recovery.delay"), left, 101, third, 0xFFB8C9D9);
-            label(g, tr("recovery.stable_pages"), left + third + 6, 101, third, 0xFFB8C9D9);
-            label(g, tr("recovery.smart_retries"), left + 2 * (third + 6), 101, panelWidth - 2 * (third + 6), 0xFFB8C9D9);
+            label(g, tr("recovery.search_pages"), left, recoveryY(182), panelWidth, 0xFFB8C9D9);
+            label(g, tr("recovery.delay"), left, recoveryY(101), third, 0xFFB8C9D9);
+            label(g, tr("recovery.stable_pages"), left + third + 6, recoveryY(101), third, 0xFFB8C9D9);
+            label(g, tr("recovery.smart_retries"), left + 2 * (third + 6), recoveryY(101), panelWidth - 2 * (third + 6), 0xFFB8C9D9);
 
             
         } else {

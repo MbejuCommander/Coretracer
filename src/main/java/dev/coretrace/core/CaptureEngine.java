@@ -91,12 +91,32 @@ public final class CaptureEngine {
     private boolean inspectRecoveryEnabled;
     private long inspectDelay = 4000, interactionAt = Long.MIN_VALUE, lastRecoveryResponse, zeroAt = -1;
     private int recoveryAttempts, smartShiftAttempts, stablePages;
+    private int recoverySearchLimit = 100;
+    private RecoverySearch tailSearch = new RecoverySearch();
+    private int recoveryReceivedPage;
+    private int recoveryAnnouncedTotal;
+    private int recoveryAnchorSize;
+    private int recoveryPrefixPages;
+    private int recoveryAnchorMatches;
     private int smartStablePages = 20;
     private int smartShiftRetryLimit = 5;
     private ResumeCountdown inspectionCountdown;
 
     public void configureInspectionRecovery(boolean enabled, long delay) {
         inspectRecoveryEnabled = enabled; inspectDelay = Math.max(0, delay);
+    }
+    public void configureRecoverySearchPages(int pages) {
+        if (pages < 1 || pages > 5000) throw new IllegalArgumentException("Recovery search pages: 1-5000");
+        recoverySearchLimit = pages;
+    }
+    public List<String> recoveryDiagnostics() {
+        return List.of("recovery_stage." + smartStage.name(), "recovery_expected_page." + serverPage,
+                "recovery_received_page." + recoveryReceivedPage, "recovery_server_total." + recoveryAnnouncedTotal,
+                "recovery_prefix_pages." + recoveryPrefixPages, "recovery_search_pages." + tailSearch.visited(),
+                "recovery_search_limit." + recoverySearchLimit, "recovery_search_first." + tailSearch.first(),
+                "recovery_search_last." + tailSearch.last(), "recovery_search_direction." + tailSearch.direction(),
+                "recovery_anchor_events." + recoveryAnchorSize, "recovery_anchor_matches." + recoveryAnchorMatches,
+                "recovery_inspection_attempts." + recoveryAttempts, "recovery_shift_attempts." + smartShiftAttempts);
     }
     public void configureSmartStablePages(int pages) {
         if (pages < 5 || pages > 5000) throw new IllegalArgumentException("Stable pages must be between 5 and 5000");
@@ -139,6 +159,7 @@ public final class CaptureEngine {
         if (settings.smartCsv()) {
             if (!pages.isEmpty()) {
                 smartStage = SmartStage.PREFIX;
+                tailSearch = new RecoverySearch(); recoveryPrefixPages = 0;
                 stagedPrefix = null; prefixOrder = new SmartCsvOrder(); prefixFirstSeen = false; smartSourcePages.clear();
                 smartSearch.clear(); smartCurrent.clear(); smartSearchPages = 0; smartHeader = false;
                 serverPage = 1; expected = command.firstPage() + pages.size();
@@ -258,16 +279,17 @@ public final class CaptureEngine {
         var footer = CoreProtectParser.pagination(m);
         if (footer.isPresent()) {
             var p = footer.get();
+            recoveryReceivedPage = p.current(); recoveryAnnouncedTotal = p.total();
             if (!smartHeader && phase == Phase.BETWEEN) return true;
             if (!smartHeader || p.current() != serverPage) {
-                endKey(Outcome.MISMATCH, "smart.join_missing", now); return true;
+                endKey(Outcome.MISMATCH, "smart.unexpected_page", now, serverPage, p.current()); return true;
             }
             smartHeader = false;
             if (smartStage == SmartStage.PREFIX) {
                 var query = EventParser.query(command.command());
                 for (var item : smartCurrent) if (CoreProtectParser.entry(item)) {
                     String error = prefixOrder.accept(EventParser.parse(item, query).timestamp());
-                    if (error != null) { endKey(Outcome.MISMATCH, "smart.join_missing", now); return true; }
+                    if (error != null) { endKey(Outcome.MISMATCH, error, now); return true; }
                 }
             }
             if (smartStage == SmartStage.PREFIX) for (int n = 0; n < smartCurrent.size(); n++) smartSourcePages.add(serverPage);
@@ -277,24 +299,24 @@ public final class CaptureEngine {
             return true;
         }
         if (smartHeader && (CoreProtectParser.entry(m) || CoreProtectParser.coordinates(m))) {
-            if (smartCurrent.size() >= 512) { endKey(Outcome.MISMATCH, "smart.join_missing", now); return true; }
+            if (smartCurrent.size() >= 512) { endKey(Outcome.MISMATCH, "smart.recovery_page_limit", now); return true; }
             smartCurrent.add(m); lastLine = now; return true;
         }
         return related(m);
     }
 
     private void completeSmartPrefix(int serverTotal, long now) {
-        if (serverTotal < pages.size() - 1) {
-            endKey(Outcome.MISMATCH, "smart.join_missing", now); return;
-        }
+        recoveryPrefixPages++;
+        
         var query = EventParser.query(command.command());
         var original = pages.getFirst();
         var leading = SmartOverlap.edge(original.messages(), true);
         List<SmartOverlap.Event> old = SmartOverlap.events(leading, query);
         List<SmartOverlap.Event> fresh = SmartOverlap.events(smartSearch, query);
         int count = Math.min(5, old.size());
+        recoveryAnchorSize = count;
         if (count < 3 || old.subList(0, count).stream().map(SmartOverlap.Event::fingerprint).distinct().count() < 3) {
-            endKey(Outcome.MISMATCH, "smart.join_missing", now); return;
+            endKey(Outcome.MISMATCH, "smart.anchor_insufficient", now); return;
         }
         if (stagedPrefix == null) stagedPrefix = sink.prefixBuffer();
         int match = SmartOverlap.find(fresh, old.subList(0, count));
@@ -307,7 +329,7 @@ public final class CaptureEngine {
             if (!fresh.isEmpty()) {
                 String stamp = EventParser.parse(smartSearch.get(fresh.getLast().start()), query).timestamp();
                 if (boundary.length() < 19 || stamp.length() < 19 || !boundary.substring(19).equals(stamp.substring(19))) {
-                    endKey(Outcome.MISMATCH, "smart.join_missing", now); return;
+                    endKey(Outcome.MISMATCH, "smart.anchor_time_incompatible", now); return;
                 }
                 passed = stamp.substring(0, 19).compareTo(boundary.substring(0, 19)) < 0;
             }
@@ -329,7 +351,8 @@ public final class CaptureEngine {
         smartPrefix = stagedPrefix;
         int headPage = smartSourcePages.get(fresh.get(match).start());
         smartStage = SmartStage.TAIL; smartSearch.clear(); smartCurrent.clear(); smartSourcePages.clear(); smartSearchPages = 0;
-        serverPage = Math.max(1, pages.size() - 1 + pageOffset + headPage - 1);
+        tailSearch = new RecoverySearch();
+        serverPage = Math.clamp(pages.size() - 1 + pageOffset + headPage - 1, 1, serverTotal);
         phase = Phase.BETWEEN; nextAt = now + delay();
     }
 
@@ -342,25 +365,53 @@ public final class CaptureEngine {
             oldMessages.addAll(SmartOverlap.dataOnly(SmartOverlap.edge(pages.get(i).messages(), false)));
         var query = EventParser.query(command.command());
         var old = SmartOverlap.events(oldMessages, query);
+        if (tailSearch.visited() > 0 && serverTotal != tailSearch.announced()) {
+            endKey(Outcome.MISMATCH, "smart.recovery_total_changed", now); return;
+        }
+        tailSearch.add(serverPage, serverTotal, smartSearch);
+        smartSearch.clear(); smartSearch.addAll(tailSearch.messages());
         var fresh = SmartOverlap.events(smartSearch, query);
         int count = Math.min(5, old.size());
+        recoveryAnchorSize = count;
+        var anchor = old.subList(old.size() - count, old.size());
+        if (count < 3 || anchor.stream().map(SmartOverlap.Event::fingerprint).distinct().count() < 3) {
+            endKey(Outcome.MISMATCH, "smart.anchor_insufficient", now); return;
+        }
+        var order = new SmartCsvOrder();
+        for (var event : fresh) {
+            String error = order.accept(EventParser.parse(smartSearch.get(event.start()), query).timestamp());
+            if (error != null) { endKey(Outcome.MISMATCH, error, now); return; }
+        }
+        String target = EventParser.parse(oldMessages.get(old.getLast().start()), query).timestamp();
+        if (new SmartCsvOrder().accept(target) != null) { endKey(Outcome.MISMATCH, "smart.missing_time", now); return; }
+        if (!fresh.isEmpty() && !target.substring(19).equals(EventParser.parse(smartSearch.get(fresh.getFirst().start()), query).timestamp().substring(19))) {
+            endKey(Outcome.MISMATCH, "smart.changed_zone", now); return;
+        }
+        recoveryAnchorMatches = (int) anchor.stream().filter(a -> fresh.stream().anyMatch(f -> f.fingerprint().equals(a.fingerprint()))).count();
         int match = SmartOverlap.find(fresh, old.subList(old.size() - count, old.size()));
         if (match < 0) {
-            if (serverPage >= serverTotal || smartSearchPages >= 14)
-                endKey(Outcome.MISMATCH, "smart.join_missing", now);
-            else { serverPage++; phase = Phase.BETWEEN; nextAt = now + delay(); }
+            if (tailSearch.visited() >= recoverySearchLimit) {
+                endKey(Outcome.MISMATCH, "smart.search_exhausted", now, recoverySearchLimit); return;
+            }
+            int next = tailSearch.next(target, query, count);
+            if (next < 1 || next > serverTotal) {
+                endKey(Outcome.MISMATCH, "smart.search_boundary", now); return;
+            }
+            smartSearch.clear(); // The bounded search buffer retains adjacent pages.
+            serverPage = next; phase = Phase.BETWEEN; nextAt = now + delay();
             return;
         }
+        serverPage = tailSearch.lastBufferedPage();
         var suffix = SmartOverlap.dataOnly(smartSearch.subList(fresh.get(match + count - 1).end(), smartSearch.size()));
         smartOrder = new SmartCsvOrder();
         for (int i = 0; i < old.size(); i++) {
             MessageData item = oldMessages.get(old.get(i).start());
             String error = smartOrder.accept(EventParser.parse(item, EventParser.query(command.command())).timestamp());
-            if (error != null) { endKey(Outcome.MISMATCH, "smart.join_missing", now); return; }
+            if (error != null) { endKey(Outcome.MISMATCH, error, now); return; }
         }
         for (MessageData item : suffix) if (CoreProtectParser.entry(item)) {
             String error = smartOrder.accept(EventParser.parse(item, EventParser.query(command.command())).timestamp());
-            if (error != null) { endKey(Outcome.MISMATCH, "smart.join_missing", now); return; }
+            if (error != null) { endKey(Outcome.MISMATCH, error, now); return; }
         }
         int logical = command.firstPage() + pages.size();
         pageOffset = serverPage - logical + (suffix.isEmpty() ? 1 : 0);
@@ -430,7 +481,7 @@ public final class CaptureEngine {
                 phase = Phase.WAITING; requestedAt = lastLine = now;
                 sink.send(command.pageCommand(serverPage));
             } else if ((phase == Phase.WAITING || phase == Phase.READING)
-                    && now - requestedAt >= settings.timeoutMs()) endKey(Outcome.TIMEOUT, "smart.join_missing", now);
+                    && now - requestedAt >= settings.timeoutMs()) endKey(Outcome.TIMEOUT, "smart.recovery_timeout", now, serverPage);
             return;
         }
         if (recreating) {

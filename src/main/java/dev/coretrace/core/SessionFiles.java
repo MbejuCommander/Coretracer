@@ -15,6 +15,14 @@ public final class SessionFiles implements AutoCloseable {
     private final Path directory;
     private final Language language;
     private final java.util.List<String> csvColumns;
+    private static String modVersion() {
+        try (var input = SessionFiles.class.getResourceAsStream("/fabric.mod.json")) {
+            if (input == null) return "development";
+            String version = com.google.gson.JsonParser.parseReader(new java.io.InputStreamReader(input, java.nio.charset.StandardCharsets.UTF_8))
+                    .getAsJsonObject().get("version").getAsString();
+            return version.contains("${") ? "development" : version;
+        } catch (Exception e) { return "development"; }
+    }
     private final int csvPagesPerFile;
     private final String csvFileName;
     private final boolean csvExcelAutoColumns;
@@ -95,7 +103,7 @@ public final class SessionFiles implements AutoCloseable {
         this.command = command; this.firstPage = LookupCommand.parse(command).orElseThrow().firstPage();
         Files.createDirectories(directory);
         log = Files.newBufferedWriter(directory.resolve("transcript.log"), StandardCharsets.UTF_8, StandardOpenOption.CREATE_NEW);
-        log.write(tr("log.start", "1.7.11+26.3") + "\n");
+        log.write(tr("log.start", modVersion()) + "\n");
         log.write(tr("log.metadata", command, MessageData.clean(server), Instant.ofEpochMilli(started), language.nativeName()) + "\n\n");
         log.flush();
     }

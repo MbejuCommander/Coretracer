@@ -1,3 +1,17 @@
+## 1.7.16 — 2026-11-13
+
+- Accept verified CoreTrace error reports and recovery journals when cleaning source folders after a completed Excel task queue. Unrelated files continue to block cleanup.
+- Preserve the finished workbook and leave older completed runs untouched.
+- Store new error reports in `coretrace/reports/` with a relative source export reference; move legacy task reports there before completed Excel queue cleanup.
+- Add Recovery report retention: on by default, 14 days, editable or off; validate report names and headers before timed deletion.
+
+## 1.7.15 — 2026-11-13
+
+- Add a global Recovery search-page budget (default/blank 100, range 1–5000) for simple captures and task queues, including retries of existing captures.
+- Search backward or forward using server timestamps; verify event sequences across page boundaries with bounded buffering and preserve saved progress on failure.
+- Add specific recovery error reasons and private-data-free search diagnostics to local reports.
+- Read portable build version/dependencies from gradle.properties and transcript version from packaged metadata; refresh installation instructions.
+
 ## 1.7.14 — Paused queue edits and error reports / Edición de cola pausada e informes de error
 
 - Allow adding, copying, editing, removing and reordering only pending tasks while Task Queue is paused. Save each change to the recovery checkpoint before applying it; leave the current task untouched. Removing the final pending task after the current task has finished completes the queue safely.

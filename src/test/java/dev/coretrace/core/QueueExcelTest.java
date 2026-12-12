@@ -7,12 +7,15 @@ import java.util.*;
 import java.util.zip.ZipFile;
 import javax.xml.parsers.DocumentBuilderFactory;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.io.TempDir;
 import org.w3c.dom.*;
 import static org.junit.jupiter.api.Assertions.*;
 
 class QueueExcelTest {
-    @TempDir Path root;
+    @TempDir Path temp;
+    private Path root;
+    @BeforeEach void createExports() throws Exception { root = Files.createDirectory(temp.resolve("exports")); }
     private QueueExcel book() throws Exception {
         Files.createDirectories(root.resolve("book")); return new QueueExcel(root, "book");
     }
@@ -110,6 +113,9 @@ class QueueExcelTest {
         Files.writeString(root.resolve("one/transcript.log"), "log");
         Files.writeString(root.resolve("two/summary.txt"), "done");
         Files.writeString(root.resolve("two/.recovery-page-1.json"), "{}");
+        Files.writeString(root.resolve("one/error-report-20261113-134949-662-ddf038c3.txt"),
+                "CORETRACE ERROR REPORT\nCode: smart.search_exhausted\n");
+        Files.writeString(root.resolve("two/.recovery-prefix.json"), "{}");
         Path unrelated = csv("unrelated/r.csv", "raw_text\nkeep\n");
         book.saveTask(0, "one", List.of(first)); book.saveTask(1, "two", List.of(second));
         book.cleanupSources();
@@ -118,6 +124,9 @@ class QueueExcelTest {
         assertFalse(Files.exists(root.resolve("book/queue-excel.json")));
         assertFalse(Files.exists(root.resolve("one")));
         assertFalse(Files.exists(root.resolve("two")));
+        Path movedReport = temp.resolve("reports/error-report-20261113-134949-662-ddf038c3.txt");
+        assertTrue(Files.exists(movedReport));
+        assertTrue(Files.readString(movedReport).contains("Source export: exports/one"));
         assertTrue(Files.exists(unrelated));
         try (var files = Files.list(root.resolve("book"))) {
             assertEquals(List.of(book.file()), files.toList());
@@ -162,6 +171,14 @@ class QueueExcelTest {
         Files.delete(unexpected); Files.delete(book.file());
         assertThrows(IOException.class, book::cleanupSources);
         assertTrue(Files.exists(first)); assertTrue(Files.exists(root.resolve("book/queue-excel.json")));
+    }
+    @Test void cleanupRejectsReportShapedUserFileWithoutDeletingInputs() throws Exception {
+        var book = book(); Path csv = csv("one/r.csv", "raw_text\nfirst\n");
+        book.saveTask(0, "one", List.of(csv));
+        Path unrelated = root.resolve("one/error-report-20261113-134949-662-ddf038c3.txt");
+        Files.writeString(unrelated, "Personal notes\n");
+        assertThrows(IOException.class, book::cleanupSources);
+        assertTrue(Files.exists(csv)); assertTrue(Files.exists(unrelated));
     }
     @Test void combinesPartsWithOneHeaderPreservesCoordinatesQuotesNewlinesAndLiteralFormulas() throws Exception {
         var book = book();

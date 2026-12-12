@@ -36,6 +36,9 @@ public final class Config {
     public long autoResumeDelayMs = 4000;
     public int smartStablePages = 20;
     public int smartShiftRetries = 5;
+    public int recoverySearchPages = 100;
+    public boolean autoDeleteReports = true;
+    public int reportRetentionDays = 14;
     public List<String> csvColumns = new ArrayList<>(Report.CSV_COLUMNS);
     public int csvPagesPerFile = 0;
     public boolean csvExcelAutoColumns = false;
@@ -91,6 +94,8 @@ public final class Config {
         if (autoResumeDelayMs < 0) autoResumeDelayMs = 4000;
         if (smartStablePages < 5 || smartStablePages > 5000) smartStablePages = 20;
         if (smartShiftRetries < 1 || smartShiftRetries > 10) smartShiftRetries = 5;
+        if (recoverySearchPages < 1 || recoverySearchPages > 5000) recoverySearchPages = 100;
+        if (reportRetentionDays < 1 || reportRetentionDays > 36500) reportRetentionDays = 14;
         language = Language.fromCode(language).code();
         if (tasks == null) tasks = new ArrayList<>();
         tasks.removeIf(java.util.Objects::isNull);

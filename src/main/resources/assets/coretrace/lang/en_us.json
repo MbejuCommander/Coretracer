@@ -375,5 +375,22 @@
   "coretrace.reset.busy": "Finish or cancel and save the active task before resetting.",
   "coretrace.reset.done": "Default settings restored.",
   "coretrace.delay.holding": "Stabilizing: %s active seconds remaining",
-  "coretrace.delay.last_three": "Last 3 commands"
+  "coretrace.delay.last_three": "Last 3 commands",
+  "coretrace.recovery.search_pages": "Resume search pages (blank: 100)",
+  "coretrace.recovery.search_pages_hint": "Maximum pages checked to find the last saved record: 1–5000, default 100. Uses server timestamps to search forward or backward and confirms multiple records. Stops once matched. Does not limit the initial search for new entries. Applies to the next capture or recovery. Global setting for single captures and task queues.",
+  "coretrace.recovery.invalid_search_pages": "Search pages: enter an integer from 1 to 5000; blank uses 100.",
+  "coretrace.smart.search_exhausted": "Checked %s pages without confirming the last saved records. Progress retained. Check the report and the limit in Settings > Recovery.",
+  "coretrace.smart.search_boundary": "Reached the edge of the results without confirming the last saved records. Progress retained.",
+  "coretrace.smart.unexpected_page": "Recovery expected page %s but received %s, or its header was missing. Progress retained.",
+  "coretrace.smart.anchor_insufficient": "Fewer than three distinct records are available to confirm the overlap. Progress retained.",
+  "coretrace.smart.anchor_time_incompatible": "Cannot compare server timestamps: a timestamp is missing or its time zone changed. Progress retained.",
+  "coretrace.smart.recovery_page_limit": "The recovery response exceeds 512 lines per page. Progress retained.",
+  "coretrace.smart.recovery_timeout": "CoreProtect did not complete page %s within the recovery timeout. Progress retained.",
+  "coretrace.smart.recovery_total_changed": "The total page count changed again during the overlap search. Progress retained.",
+  "coretrace.reports.title": "CoreTrace · Error reports",
+  "coretrace.reports.auto_delete": "Auto-delete old reports: %s",
+  "coretrace.reports.auto_delete_hint": "On by default: deletes CoreTrace reports in coretrace/reports after 14 days or your chosen period. Checks at startup, hourly and when the setting changes. Off keeps them. CSV, Excel and unrelated files are never deleted.",
+  "coretrace.reports.days": "Keep reports (days; blank: 14)",
+  "coretrace.reports.days_hint": "Days before automatically deleting reports: 1–36500. Default 14. Uses the UTC date in the report filename.",
+  "coretrace.reports.invalid_days": "Enter a number of days from 1 to 36500."
 }

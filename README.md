@@ -1,10 +1,28 @@
-**CoreTrace 1.7.14 — Minecraft Java 26.3 · Fabric · Client only**
+**CoreTrace 1.7.16 — Minecraft Java 26.3 · Fabric · Client only**
+
+### Excel queue cleanup after recovered errors (1.7.16)
+
+When every task in Excel mode finishes successfully, CoreTrace validates and removes the task source folders, including any remaining recovery journals. Legacy error reports are moved to `coretrace/reports/` with their source export reference before cleanup. New reports are written to `coretrace/reports/` and remain available after task cleanup. It still rejects unrelated files. The completed workbook is retained. This fix applies when a queue completes with version 1.7.16; folders left by an older completed run are not cleaned retroactively. Verify the workbook before removing those older task folders manually.
+
+Validation for 1.7.16: **18 Excel cleanup tests passed**. The report retention, reference and localization tests also passed in the preceding focused run. Java 25 assembly succeeded. The Recovery button placement was checked in code at normal and compact heights; it still needs visual verification in Minecraft.
+
+### Recovery search and diagnostics (1.7.15)
+
+**Settings → Recovery → Resume search pages** sets the maximum pages inspected when locating the last saved records: **100 by default**, also when blank; valid range **1–5000**. This global setting applies to single captures and task queues, including the next attempt to resume an existing capture. It does not change an already running search or limit the initial search for new entries.
+
+Recovery first finds the saved beginning and stages newer entries. It then probes near the saved ending, uses exact server timestamps to select forward or backward search, and confirms a sequence of up to five saved events (at least three distinct events). Matching checks actor, action, content and other event fields, not just timestamps or page numbers. The sequence may cross page boundaries. Confirmed overlap is not exported twice, and legitimate repeated events are preserved. New entries are committed only after the ending has also been verified. If the beginning has expired from the query, or events cannot be matched, the mod retains the partial capture instead of guessing.
+
+The search stops as soon as the overlap is verified. Its working buffer retains adjacent records rather than accumulating every searched page. Errors now distinguish search-budget exhaustion, reaching a result boundary, unexpected pages, missing timestamps, changed time zones/order/totals, insufficient anchor records and timeout. Local error reports include an explanation, recovery stage, expected/received page, server total, search direction (`1` forward, `-1` backward, `0` undecided), pages checked and configured limit, anchor size/matches and recovery attempt counts. They do not include captured text, usernames or server addresses.
+
+The portable build now reads version and dependency settings from `gradle.properties`; the transcript version is read from the packaged mod metadata.
+
+Validation for 1.7.15: **71 targeted automated tests passed**, covering recovery, cross-page overlap, backward search, search limits, diagnostics, settings and localization. The JAR was assembled with Java 25. The new control layout was reviewed in code for regular and compact screen heights; it has not been visually tested in Minecraft. Live-server recovery still requires verification.
 
 ### Edit pending tasks while paused; local error reports (1.7.14)
 
 Pause Task Queue to add, copy, edit, remove or reorder **pending tasks** in the queue menu. The current task stays locked because its pages or custom commands may already have been saved. Pending edits affect the current run only; they are checkpointed before taking effect and survive a client restart. If saving the checkpoint fails, the previous queue remains active. Removing the final pending task while the queue is between tasks completes it safely. The queue's Excel workbook and already generated files are preserved.
 
-On a terminal capture, recovery, storage or queue failure, CoreTrace writes an `error-report-...txt` file alongside the capture export, in the Excel workbook folder, or in `coretrace/exports` for a queue-level failure. Open the latest report with **View records → Open latest error report**. It contains the mod/Java versions, internal error code, page and retry counts, Smart Delay state and recent internal events. It excludes commands, server addresses, chat messages, captured records and exception messages. A spam kick or a transient failure that recovers does not produce a report. Reports stay local and are never sent automatically.
+On a terminal capture, recovery, storage or queue failure, CoreTrace writes an `error-report-...txt` file in `coretrace/reports/`. Each report identifies its source by a relative export folder such as `exports/s1command`, even after that task folder has been removed. Older reports remain readable in their original locations. **Settings → Recovery → Auto-delete old reports** is on by default with a 14-day retention period. Open the button to change the days (1–36500; blank means 14) or turn deletion off. Its tooltip explains the behavior. Cleanup runs on startup, about once per hour while the client is open, and after saving the setting; it reads the UTC timestamp in the filename and deletes only genuine CoreTrace reports in `coretrace/reports/`. Older reports in legacy export folders are not aged out automatically. Open the latest report with **View records → Open latest error report**. It contains the mod/Java versions, internal error code, page and retry counts, Smart Delay state and recent internal events. It excludes commands, server addresses, chat messages, captured records and exception messages. A spam kick or a transient failure that recovers does not produce a report. Reports stay local and are never sent automatically.
 
 ### Reliable Smart CSV resume (1.7.13)
 
@@ -201,7 +219,7 @@ Install:
 
 1. Use a Minecraft Java **26.3** instance with **Fabric Loader 0.19.5 or later**. The game uses Java 25; the official launcher normally manages its runtime. Select Java 25 in other launchers.
 2. Install [Fabric API for 26.3](https://modrinth.com/mod/fabric-api/versions?g=26.3), version **0.161.0+26.3** or a later compatible version.
-3. Put `coretrace-1.7.11+26.3.jar` in the instance's `mods` folder. Remove the old CoreTrace JAR if upgrading. Your preferences and query history are retained.
+3. Put `coretrace-1.7.16+26.3.jar` in the instance's `mods` folder. Remove the old CoreTrace JAR if upgrading. Your preferences and query history are retained.
 4. Optionally install a [Mod Menu version compatible with 26.3](https://modrinth.com/mod/modmenu). F8 and `/coretrace` also open the menu without it.
 
 To select English, open **F8 → Settings → Language** and click the language button until it shows **Language: English**. Use **Settings → Language** to switch back to Español. The choice persists independently of Minecraft's language. Menus and new notifications change immediately; the report language is fixed when each capture starts. Existing chat messages and previously saved files are not rewritten.

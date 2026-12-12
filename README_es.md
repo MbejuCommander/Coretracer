@@ -1,10 +1,28 @@
-**CoreTrace 1.7.14 — Minecraft Java 26.3 · Fabric · Solo cliente**
+**CoreTrace 1.7.16 — Minecraft Java 26.3 · Fabric · Solo cliente**
+
+### Limpieza de la cola Excel tras errores recuperados (1.7.16)
+
+Cuando todas las tareas en Modo Excel terminan correctamente, CoreTrace valida y elimina las carpetas de origen, incluidos los diarios de recuperación restantes. Los informes antiguos se trasladan a `coretrace/reports/` con la referencia a su carpeta de origen antes de la limpieza. Los informes nuevos se guardan en `coretrace/reports/` y permanecen disponibles tras la limpieza. Sigue rechazando archivos ajenos. El libro terminado se conserva. La corrección se aplica a las colas que terminen con la versión 1.7.16; las carpetas de una cola anterior ya terminada no se limpian de forma retroactiva. Comprueba el libro antes de borrar manualmente esas carpetas antiguas.
+
+Validación de 1.7.16: **18 pruebas de limpieza Excel aprobadas**. Las pruebas de retención, referencias y traducciones también pasaron en la ejecución dirigida anterior. La compilación con Java 25 terminó correctamente. La posición del botón de Recovery se revisó en código para alturas normales y compactas; falta comprobarla visualmente en Minecraft.
+
+### Búsqueda de recuperación e informes (1.7.15)
+
+**Ajustes → Recuperación → Páginas de búsqueda al reanudar** controla el máximo de páginas revisadas para localizar los últimos registros guardados: **100 por defecto**, también al dejarlo vacío; rango **1–5000**. Es global para capturas simples y colas de tareas, incluido el próximo intento de reanudar una captura existente. No modifica una búsqueda que ya está en curso ni limita la búsqueda inicial de entradas nuevas.
+
+La recuperación primero encuentra el inicio guardado y prepara las entradas nuevas. Después consulta cerca del final guardado, usa las fechas exactas del servidor para decidir si buscar hacia delante o atrás y confirma una secuencia de hasta cinco eventos guardados (al menos tres distintos). Compara usuario, acción, contenido y demás campos del evento, no solamente fechas ni números de página. La secuencia puede estar repartida entre páginas. No vuelve a exportar la coincidencia y conserva eventos repetidos legítimos. Las entradas nuevas solo se incorporan al confirmar también la unión final. Si el inicio ya quedó fuera del rango temporal o no puede verificar los eventos, conserva la captura parcial.
+
+La búsqueda termina en cuanto confirma la unión. El búfer conserva registros contiguos en vez de acumular todas las páginas buscadas. Los errores distinguen límite agotado, extremo de resultados, página inesperada, fechas ausentes, cambios de zona horaria/orden/total, registros insuficientes y tiempo de espera. El informe local incluye explicación, fase, página esperada/recibida, total del servidor, dirección (`1` adelante, `-1` atrás, `0` sin decidir), páginas revisadas y límite, cantidad de registros de referencia/coincidencias e intentos de recuperación. No incluye textos capturados, nombres de jugadores ni direcciones del servidor.
+
+El build portable ahora lee la versión y las dependencias desde `gradle.properties`; la versión del transcript se obtiene de los metadatos del mod empaquetado.
+
+Validación de 1.7.15: **71 pruebas automatizadas dirigidas aprobadas**, sobre recuperación, coincidencias entre páginas, búsqueda hacia atrás, límites, informes, ajustes y traducciones. El JAR se compiló con Java 25. Se revisó en código la distribución del nuevo campo para alturas normales y compactas; no se ha probado visualmente dentro de Minecraft. Falta verificar la recuperación en un servidor real.
 
 ### Editar tareas pendientes en pausa e informes de error (1.7.14)
 
 Al pausar Task Queue puedes agregar, copiar, editar, eliminar y ordenar las **tareas pendientes** desde el menú de la cola. La tarea actual permanece bloqueada porque puede tener páginas o comandos personalizados guardados. Los cambios afectan solo a esta ejecución; se guardan en el punto de recuperación antes de aplicarse y sobreviven a un reinicio del cliente. Si falla el guardado, se conserva la cola anterior. Si eliminas la última tarea pendiente cuando la cola está entre tareas, esta termina de forma segura. Se conservan el libro Excel y los archivos ya generados.
 
-Cuando una captura, reanudación, escritura o cola termina con un error, CoreTrace crea `error-report-...txt` junto a la exportación, en la carpeta del libro Excel o en `coretrace/exports` si el fallo corresponde a la cola. Puedes abrir el informe más reciente desde **Ver registros → Abrir último informe de error**. Incluye versiones del mod y Java, código interno del error, páginas e intentos, estado de Smart Delay y eventos internos recientes. Excluye comandos, direcciones de servidor, chat, registros capturados y mensajes de excepciones. Un kick por spam o un fallo transitorio resuelto automáticamente no genera informe. El archivo permanece local y nunca se envía automáticamente.
+Cuando una captura, reanudación, escritura o cola termina con un error, CoreTrace crea `error-report-...txt` en `coretrace/reports/`. Cada informe indica su carpeta de origen mediante una referencia relativa como `exports/s1command`, incluso después de borrar esa carpeta de tarea. Los informes antiguos siguen siendo accesibles en su ubicación original. **Ajustes → Recuperación → Eliminar informes antiguos** viene activado con un plazo de 14 días. Abre el botón para cambiar los días (1–36500; vacío equivale a 14) o desactivar el borrado. El texto al pasar el mouse explica la función. La limpieza se comprueba al iniciar, aproximadamente cada hora con el cliente abierto y después de guardar el ajuste; usa la fecha UTC del nombre y borra únicamente informes auténticos de CoreTrace dentro de `coretrace/reports/`. Los informes antiguos que permanecen en carpetas de exportación no se eliminan por antigüedad automáticamente. Puedes abrir el informe más reciente desde **Ver registros → Abrir último informe de error**. Incluye versiones del mod y Java, código interno del error, páginas e intentos, estado de Smart Delay y eventos internos recientes. Excluye comandos, direcciones de servidor, chat, registros capturados y mensajes de excepciones. Un kick por spam o un fallo transitorio resuelto automáticamente no genera informe. El archivo permanece local y nunca se envía automáticamente.
 
 ### Reanudación fiable de CSV inteligente (1.7.13)
 
@@ -201,7 +219,7 @@ Para instalarlo:
 
 1. Abre una instancia de **Minecraft Java 26.3** con **Fabric Loader 0.19.5 o posterior**. El juego utiliza Java 25; el launcher oficial suele gestionar su runtime. En otros launchers, selecciona Java 25.
 2. Instala [Fabric API para 26.3](https://modrinth.com/mod/fabric-api/versions?g=26.3), versión **0.161.0+26.3** o posterior compatible.
-3. Copia `coretrace-1.7.11+26.3.jar` dentro de la carpeta `mods` de esa instancia. Si tenías la versión anterior, retira su JAR para dejar una sola versión de CoreTrace. Tu configuración e historial se conservan.
+3. Copia `coretrace-1.7.16+26.3.jar` dentro de la carpeta `mods` de esa instancia. Si tenías la versión anterior, retira su JAR para dejar una sola versión de CoreTrace. Tu configuración e historial se conservan.
 4. Si quieres abrirlo desde la lista de mods, instala [Mod Menu compatible con 26.3](https://modrinth.com/mod/modmenu). Es opcional: F8 y `/coretrace` funcionan sin Mod Menu.
 5. Entra a un servidor que ya tenga CoreProtect funcionando y donde tu usuario pueda ejecutar las consultas.
 

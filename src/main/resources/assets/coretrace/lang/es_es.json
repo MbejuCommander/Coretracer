@@ -375,5 +375,22 @@
   "coretrace.reset.busy": "Finaliza o cancela y guarda la tarea activa antes de restablecer.",
   "coretrace.reset.done": "Ajustes predeterminados restaurados.",
   "coretrace.delay.holding": "Estabilizando: faltan %s segundos activos",
-  "coretrace.delay.last_three": "Últimos 3 comandos"
+  "coretrace.delay.last_three": "Últimos 3 comandos",
+  "coretrace.recovery.search_pages": "Páginas de búsqueda al reanudar (vacío: 100)",
+  "coretrace.recovery.search_pages_hint": "Máximo de páginas revisadas al buscar el último registro guardado: 1–5000, por defecto 100. Usa la fecha del servidor para buscar hacia delante o atrás y confirma varios registros. Se detiene al encontrar la coincidencia. No limita la búsqueda inicial de entradas nuevas. Se aplica a la próxima captura o recuperación. Ajuste global para capturas simples y colas de tareas.",
+  "coretrace.recovery.invalid_search_pages": "Páginas de búsqueda: introduce un entero entre 1 y 5000; vacío usa 100.",
+  "coretrace.smart.search_exhausted": "Se revisaron %s páginas sin confirmar los últimos registros guardados. Progreso conservado. Revisa el informe y el límite en Ajustes > Recuperación.",
+  "coretrace.smart.search_boundary": "Se alcanzó el extremo de los resultados sin confirmar los últimos registros guardados. Progreso conservado.",
+  "coretrace.smart.unexpected_page": "Recuperación: se esperaba la página %s y llegó la %s, o faltaba su cabecera. Progreso conservado.",
+  "coretrace.smart.anchor_insufficient": "No hay al menos tres registros distintos para confirmar la unión. Progreso conservado.",
+  "coretrace.smart.anchor_time_incompatible": "No se pueden comparar las fechas del servidor: falta la fecha o cambió la zona horaria. Progreso conservado.",
+  "coretrace.smart.recovery_page_limit": "La respuesta de recuperación supera 512 líneas por página. Progreso conservado.",
+  "coretrace.smart.recovery_timeout": "CoreProtect no completó la página %s dentro del tiempo de espera de recuperación. Progreso conservado.",
+  "coretrace.smart.recovery_total_changed": "El total de páginas volvió a cambiar durante la búsqueda de coincidencias. Progreso conservado.",
+  "coretrace.reports.title": "CoreTrace · Informes de error",
+  "coretrace.reports.auto_delete": "Eliminar informes antiguos: %s",
+  "coretrace.reports.auto_delete_hint": "Activado por defecto: borra los informes propios de coretrace/reports con más de 14 días, o el plazo que elijas. Comprueba al iniciar, cada hora y al cambiar el ajuste. Desactivado: los conserva. No borra CSV, Excel ni archivos ajenos.",
+  "coretrace.reports.days": "Conservar informes (días; vacío: 14)",
+  "coretrace.reports.days_hint": "Número de días antes de borrar automáticamente los informes: 1–36500. Por defecto 14. Se usa la fecha UTC del nombre del informe.",
+  "coretrace.reports.invalid_days": "Introduce un número de días entre 1 y 36500."
 }

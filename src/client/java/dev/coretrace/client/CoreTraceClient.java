@@ -61,6 +61,7 @@ public final class CoreTraceClient implements ClientModInitializer {
     private Path lastDirectory;
     private Path lastExportFile;
     private volatile Path lastErrorReport;
+    private long nextReportCleanupAt;
     private net.minecraft.client.resources.sounds.SoundInstance preview;
     private KeyMapping key;
     private long readyAfter;
@@ -186,6 +187,17 @@ public final class CoreTraceClient implements ClientModInitializer {
                 engine.tick(now());
             }
             if (queueActive()) taskQueue.tick(now());
+            if (now() >= nextReportCleanupAt) {
+                nextReportCleanupAt = now() + 3_600_000;
+                if (config.autoDeleteReports) {
+                    int days = config.reportRetentionDays;
+                    long checkedAt = now();
+                    io.execute(() -> {
+                        try { DiagnosticReport.prune(reportsDirectory(), Instant.ofEpochMilli(checkedAt), days); }
+                        catch (IOException e) { LOGGER.warn("Cannot clean old CoreTrace reports", e); }
+                    });
+                }
+            }
             reconnectTick();
             recoveryTick();
         });
@@ -252,6 +264,7 @@ public final class CoreTraceClient implements ClientModInitializer {
         String server = serverKey();
         RecoveryStore.Capture savedResume = resumeStarting; resumeStarting = null;
         RecoveryStore.Capture resumed = savedResume;
+        runConfig.recoverySearchPages = config.recoverySearchPages;
         if (resumed != null && runConfig.smartCsvEnabled()) noticeKey("smart.refresh");
         Path path;
         try { path = resumed != null ? recoveryStore.directory(resumed) : CsvFileNames.reserveDirectory(exports, runConfig.csvFileName,
@@ -348,7 +361,7 @@ public final class CoreTraceClient implements ClientModInitializer {
                         || snapshot.outcome() == CaptureEngine.Outcome.LIMIT
                         && "reason.memory_limit".equals(engine.diagnosticCode()))
                         ? incident("capture", engine.diagnosticCode(), snapshot.pages().size(),
-                                snapshot.totalPages(), ctx.events(), null) : null;
+                                snapshot.totalPages(), java.util.stream.Stream.concat(engine.recoveryDiagnostics().stream(), ctx.events().stream()).toList(), null) : null;
                 if (!snapshot.outcome().successful()
                         && snapshot.outcome() != CaptureEngine.Outcome.DISCONNECTED)
                     readyAfter = now() + runConfig.timeoutMs;
@@ -360,7 +373,8 @@ public final class CoreTraceClient implements ClientModInitializer {
                     // Failure leaves both the recovery pointer and the last valid workbook intact.
                     if (workbook != null) workbook.saveTask(excelTaskIndex, runConfig.csvFileName, ctx.files.csvPaths());
                     if (incident != null) try {
-                        Path report = DiagnosticReport.write(ctx.files.directory(), incident);
+                        Path report = DiagnosticReport.write(reportsDirectory(),
+                                incident.withSourceExport(sourceExport(ctx.files.directory())));
                         mc.execute(() -> lastErrorReport = report);
                     } catch (IOException reportError) { LOGGER.warn("Cannot save CoreTrace error report", reportError); }
                     mc.execute(() -> {
@@ -415,6 +429,7 @@ public final class CoreTraceClient implements ClientModInitializer {
         if (smartDelay != null) engine.configureDelay(smartDelay::delay);
         engine.configureInspectionRecovery(runConfig.inspectRecovery, runConfig.autoResumeDelayMs);
         engine.configureSmartStablePages(runConfig.smartStablePages);
+        engine.configureRecoverySearchPages(runConfig.recoverySearchPages);
         engine.configureSmartShiftRetries(runConfig.smartShiftRetries);
         recoveredPages = java.util.List.of();
         config.remember(command.command()); saveConfig();
@@ -450,9 +465,9 @@ public final class CoreTraceClient implements ClientModInitializer {
                 ctx.failed = true;
                 try { ctx.files.close(); } catch (IOException closeError) { error.addSuppressed(closeError); }
                 try {
-                    Path report = DiagnosticReport.write(ctx.files.directory(), new DiagnosticReport.Incident(
+                    Path report = DiagnosticReport.write(reportsDirectory(), new DiagnosticReport.Incident(
                             modVersion(), now(), "storage", "write_failed", 0, 0, 0, 0, 0, 0, 0,
-                            false, ctx.events(), error));
+                            false, ctx.events(), error, sourceExport(ctx.files.directory())));
                     Minecraft.getInstance().execute(() -> lastErrorReport = report);
                 } catch (IOException reportError) { LOGGER.warn("Cannot save CoreTrace storage report", reportError); }
                 LOGGER.error(tr("notice.write_error"), error);
@@ -623,7 +638,12 @@ public final class CoreTraceClient implements ClientModInitializer {
             Path found = null;
             try {
                 if (hasErrorReport()) found = lastErrorReport;
-                else if (Files.isDirectory(exports)) try (var paths = Files.walk(exports, 2)) {
+                else if (Files.isDirectory(reportsDirectory())) try (var paths = Files.list(reportsDirectory())) {
+                    found = paths.filter(Files::isRegularFile)
+                            .filter(p -> p.getFileName().toString().matches("error-report-[0-9]{8}-[0-9]{6}-[0-9]{3}-[a-f0-9]{8}\\.txt"))
+                            .sorted(java.util.Comparator.comparingLong(CoreTraceClient::modifiedAt).reversed()).findFirst().orElse(null);
+                }
+                if (found == null && Files.isDirectory(exports)) try (var paths = Files.walk(exports, 2)) {
                     found = paths.filter(Files::isRegularFile)
                             .filter(p -> p.getFileName().toString().matches("error-report-[0-9]{8}-[0-9]{6}-[0-9]{3}-[a-f0-9]{8}\\.txt"))
                             .sorted(java.util.Comparator.comparingLong(CoreTraceClient::modifiedAt).reversed()).findFirst().orElse(null);
@@ -644,6 +664,15 @@ public final class CoreTraceClient implements ClientModInitializer {
         return FabricLoader.getInstance().getModContainer("coretrace")
                 .map(m -> m.getMetadata().getVersion().getFriendlyString()).orElse("unknown");
     }
+    private Path reportsDirectory() { return exports.getParent().resolve("reports"); }
+    void pruneReportsSoon() { nextReportCleanupAt = 0; }
+    private String sourceExport(Path directory) {
+        if (directory == null) return "exports";
+        Path normalized = directory.toAbsolutePath().normalize();
+        if (normalized.equals(exports)) return "exports";
+        return normalized.getParent() != null && normalized.getParent().equals(exports)
+                ? "exports/" + normalized.getFileName() : "exports";
+    }
     private DiagnosticReport.Incident incident(String category, String code, int pages, int total,
                                                 java.util.List<String> events, Throwable error) {
         return new DiagnosticReport.Incident(modVersion(), now(), category, code, pages, total,
@@ -660,10 +689,12 @@ public final class CoreTraceClient implements ClientModInitializer {
         DiagnosticReport.Incident report = incident(category, code,
                 savedPages, totalPages,
                 context == null ? java.util.List.of() : context.events(), error);
-        Path directory = queueExcel != null ? queueExcel.file().getParent() : exports;
+        Path source = context != null ? context.files.directory()
+                : queueExcel != null ? queueExcel.file().getParent()
+                : recovery != null && recovery.capture() != null ? exports.resolve(recovery.capture().directory()) : exports;
         io.execute(() -> {
             try {
-                Path file = DiagnosticReport.write(directory, report);
+                Path file = DiagnosticReport.write(reportsDirectory(), report.withSourceExport(sourceExport(source)));
                 Minecraft.getInstance().execute(() -> lastErrorReport = file);
             } catch (IOException writeError) { LOGGER.warn("Cannot save CoreTrace error report", writeError); }
         });

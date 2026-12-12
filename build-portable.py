@@ -17,10 +17,13 @@ import zipfile
 
 ROOT = Path(__file__).resolve().parent
 CACHE = ROOT / '.portable'
-VERSION = '1.7.11+26.3'
-MC = '26.3'
-API = '0.161.0+26.3'
-LOADER = '0.19.5'
+PROPERTIES = dict(line.strip().split('=', 1) for line in
+                  (ROOT / 'gradle.properties').read_text(encoding='utf-8').splitlines()
+                  if line.strip() and not line.lstrip().startswith('#') and '=' in line)
+VERSION = PROPERTIES['version']
+MC = PROPERTIES['minecraft_version']
+API = PROPERTIES['fabric_api_version']
+LOADER = PROPERTIES['loader_version']
 
 
 def get(url):
@@ -87,7 +90,7 @@ def main():
                 files.append(target)
     junit_url = 'https://repo.maven.apache.org/maven2/org/junit/platform/junit-platform-console-standalone/1.12.2/junit-platform-console-standalone-1.12.2.jar'
     junit = artifact(junit_url, 'junit-console.jar')
-    modmenu_url = 'https://api.modrinth.com/v2/project/modmenu/version/20.0.1'
+    modmenu_url = f'https://api.modrinth.com/v2/project/modmenu/version/{PROPERTIES["modmenu_version"]}'
     modmenu_info = json.loads(get(modmenu_url))
     modmenu_file = next(f for f in modmenu_info['files'] if f['primary'])
     files.append(download(modmenu_file['url'], CACHE / 'modmenu.jar', modmenu_file['hashes']['sha512'], 'sha512'))
